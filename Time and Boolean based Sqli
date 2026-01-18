@@ -1,0 +1,173 @@
+Boolean-Based and Time-Based Blind SQL Injection on DVWA
+
+1. Introduction
+
+SQL Injection (SQLi) is a web application vulnerability that allows an attacker to interfere with backend database queries by injecting malicious SQL statements through user-controlled input. When error messages or query outputs are not directly visible, attackers rely on blind SQL injection techniques, namely Boolean-based and Time-based SQLi.
+
+This write-up documents the identification and exploitation of blind SQL injection vulnerabilities in Damn Vulnerable Web Application (DVWA) under Low, Medium, and High security levels, using manual payloads, Burp Suite, and sqlmap.
+
+2. Target Environment
+
+Application: Damn Vulnerable Web Application (DVWA)
+Vulnerability Module: Blind SQL Injection
+Security Levels Tested: Low,Medium,High
+
+Vulnerable Parameter: id
+- Database Management System: MySQ
+- Tools Used: Browser (manual testing),Burp Suite (Medium security),sqlmap (automated exploitation)
+
+3. Blind SQL Injection Overview
+
+Blind SQL Injection occurs when:
+
+- The application does not return database errors.
+
+- Query results are not displayed.
+
+- Attacker infers information based on logical responses or time delays.
+
+Two techniques were used:
+- Boolean-Based Blind SQL Injection
+- Time-Based Blind SQL Injection
+
+4. Boolean-Based Blind SQL Injection
+
+4.1 Concept
+
+Boolean-based SQLi relies on injecting conditions that evaluate to TRUE or FALSE and observing differences in the application response. Even without seeing database output, logical evaluation leaks information.
+
+4.2 Low Security Level
+
+At the Low security level:
+
+- No input sanitization was applied.
+- Single quotes were accepted directly.
+
+Example payloads:
+
+- 1' OR 1=1-- -
+- 1' AND 1=2-- -
+
+
+Observation:
+
+- OR 1=1 returned valid results.
+- AND 1=2 returned no results.
+
+This confirmed SQL injection via Boolean logic.
+
+4.3 Medium Security Level
+
+At Medium security:
+
+- Single quotes were filtered.
+- Manual input through DVWA form was restricted.
+- Boolean logic without quotes was used:
+    OR 1=1-- -
+
+
+# Since DVWA input was restricted, Burp Suite was used to intercept the request and inject payloads directly into the id parameter.
+
+Example Boolean condition:
+
+AND IF(1=1,1,0)-- -
+
+
+Observation:
+
+- True conditions resulted in a normal response.
+- False conditions resulted in altered or empty responses.
+- This confirmed blind SQL injection despite sanitization.
+
+
+4.4 Database Name Enumeration (Boolean Logic)
+
+To verify the database name without visible output, ASCII-based comparison was used.
+
+Example logic:
+
+- AND IF(database()=CHAR(100,118,119,97),1,0)-- -
+
+A successful response confirmed that the active database was dvwa.
+
+5. Time-Based Blind SQL Injection
+
+5.1 Concept
+
+Time-based SQLi uses database delay functions such as SLEEP() to infer query execution results. If a condition is true, the database intentionally delays the response.
+
+5.2 Payloads Used
+
+# Basic detection payload:
+- OR SLEEP(3)-- -
+
+# Conditional payload:
+- AND IF(database()=CHAR(100,118,119,97), SLEEP(3), 0)-- -
+
+5.3 Detection Method
+
+A response delay of approximately 3 seconds confirmed execution.
+No delay indicated a false condition.
+This technique worked reliably across Medium and High security levels.
+
+5.4 Burp Suite Usage
+
+At Medium security, input restrictions prevented direct testing via the DVWA interface.
+
+# Burp Suite was used for:
+- Intercepting HTTP requests
+- Modifying the id parameter directly
+- Injecting time-based payloads at the end of the parameter
+- Measuring response delays accurately
+- Burp Repeater allowed controlled replay of requests to confirm timing differences.
+
+6. Automated Exploitation Using sqlmap
+
+- After confirming SQL injection manually, sqlmap was used for deeper exploitation.
+
+6.1 Request Capture
+
+- HTTP request was captured using Burp Suite
+- Cookies were preserved for authenticated access
+- Request saved to a file for replay
+
+6.2 sqlmap Command Used
+
+- sqlmap -r request.txt --level=3 --risk=4 --batch --dbs
+
+# After identifying the dvwa database:
+
+- sqlmap -r request.txt -p id -D dvwa --tables
+
+# Dumping the users table:
+
+- sqlmap -r request.txt -p id -D dvwa -T users --dump
+
+6.3 Results
+
+- Database identified: dvwa
+- Tables enumerated successfully
+- users table extracted
+- Sensitive credentials dumped
+- This confirmed full database compromise via blind SQL injection.
+
+7. Impact
+
+- Successful exploitation demonstrated:
+- Complete database enumeration
+- Credential disclosure
+- Authentication compromise
+- Failure of input sanitization alone to prevent SQL injection
+- Even without error messages or output, blind SQL injection allows full data extraction.
+
+8. Conclusion
+
+- Blind SQL injection is highly effective even under higher security levels
+- Input filtering alone is insufficient
+- Boolean and Time-based techniques can fully replace error-based SQLi
+- Tools like sqlmap automate exploitation once manual confirmation is achieved
+- Proper mitigation requires:
+- Prepared statements
+- Parameterized queries
+- Strict input validation
+- Least-privilege database access
